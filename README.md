@@ -27,12 +27,13 @@ index.js        the 29 binding functions          ← new
 lib/engine.js   recovery, batches, views, compaction, suspend/resume, locking
 lib/log.js      checksummed log records
 lib/tree.js     copy-on-write sorted tree (in memory)
+lib/blocks.js   sorted blocks of keys (on disk), one tree entry each
 lib/files.js    shared OPFS file handles
 OPFS (browser) or opfs-node/ (Node, for tests)
 ```
 
 - **Writes.** Each write batch is stored in a new immutable delta file as one checksummed record. A write is published to the in-memory index only after the asynchronous writable stream closes successfully. On open, complete batches are replayed; a torn or invalid tail is ignored. Browser stream close is the implementation's commit boundary, not a guarantee of survival under every possible hardware power-loss scenario.
-- **Index.** In memory, each column family is a persistent (copy-on-write) AVL tree mapping keys to where their values sit in the log. Values stay on disk and are read on demand.
+- **Index.** In memory, each column family is a persistent (copy-on-write) AVL tree mapping keys to where their values sit in the log. Values stay on disk and are read on demand. Compaction also writes the keys in sorted blocks of 128, and the tree then holds one entry for a whole block. A read loads the block it needs, the last 256 are kept. Only keys written since the last compaction are in memory one by one, and 100,000 of them start a compaction.
 - **Snapshots and iterators.** A snapshot or iterator keeps the tree roots it started with, plus a reference on the log files they point into. Trees are never modified in place, so a view never changes.
 - **Compaction.** Compaction asynchronously writes every live entry into a new "base" log file, marks the end with `BASE_END`, closes the stream, then switches to it. Old files are retired only after no view or in-flight read needs them. A base without `BASE_END` (an interrupted compaction) is ignored on open.
 - **Locking.** A writable store holds an exclusive origin-scoped Web Lock for its lifetime, so another writer for the same origin/path is refused. Read-only opens don't take the writer lock, but hold shared Web Lock leases on the log files their views depend on. Compaction deletes an old file only if it can obtain the matching exclusive file lock; otherwise cleanup is deferred until a later writable open.
@@ -94,9 +95,10 @@ Open the printed `http://localhost` address (OPFS needs a secure context, which 
 
 ## Known limits
 
-- **Every key is held in memory.** The index grows with the number of keys; a persisted on-disk index would be needed for very large stores.
+- **Memory still grows, slowly.** One entry per block of 128 keys. Keys written since the last compaction, and blocks a write or delete split, have entries of their own till there are 100,000 of those, then a compaction starts. 300,000 keys take about 2.4 MB after opening (109 MB when every key was in memory), and about 10 MB more once the block cache is full. One very large write batch is still in memory as a whole until the next compaction.
+- **No way back to an older version.** A store compacted by this version has a record type older versions don't know. They would treat it as damaged.
 - **Opening replays the log.** Startup time grows with the log size since the last compaction.
-- **Compaction rewrites the whole store.** File I/O yields asynchronously, but compaction builds the key/value tree and base in one serialized mutation and can still consume substantial CPU and memory. The range arguments of `compactRange` are ignored.
+- **Compaction rewrites the whole store.** File I/O yields asynchronously, but compaction writes the base in one serialized mutation and can still consume substantial CPU. The range arguments of `compactRange` are ignored.
 - **Read-only opens across tabs.** Read-only opens use immutable `File` snapshots and shared per-log Web Lock leases. They can coexist with a writer, while preventing that writer from deleting log files that the reader might still need. This concurrency path must still be validated in real browsers.
 - **Durability.** The engine awaits `FileSystemWritableFileStream.close()` before acknowledging a batch. Recovery discards incomplete records and uses immutable log/base files. Browser APIs do not provide a universal guarantee that every acknowledged write survives sudden power loss, so durability claims require testing across real browsers and operating systems.
 - **Hypercore replication requires compatible browser crypto.** The smoke test checks the required crypto function and reports replication as skipped if it is unavailable; this is separate from the storage engine. Verify this against the dependency versions actually bundled in your application.
