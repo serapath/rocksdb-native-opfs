@@ -9,6 +9,7 @@
     "lib/",
     "browser/",
     "opfs-node/",
+    "scripts/aliases.js",
     "scripts/browserify-aliases.js"
   ],
   "scripts": {
