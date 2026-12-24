@@ -27,7 +27,15 @@ const Native = require(path.join(PROJECT, 'node_modules', 'rocksdb-native'))
 const Opfs = require(ROCKSDB) // its binding.js is redirected to this project
 const binding = require(path.join(PROJECT, 'index.js'))
 
-binding.configure({ autoCompactMinBytes: 2048, autoCompactRatio: 1.5, baseChunkBytes: 256 })
+// and blocks of 3 keys with room for 2 of them in memory, so nearly every write
+// falls into a block and splits it
+binding.configure({
+  autoCompactMinBytes: 2048,
+  autoCompactRatio: 1.5,
+  baseChunkBytes: 256,
+  keysPerBlock: 3,
+  cachedBlocks: 2
+})
 
 const args = parseArgs(process.argv.slice(2))
 const SEEDS = args.seeds || 300
