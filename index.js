@@ -245,7 +245,10 @@ function writeBuffer(batch, capacity) {
   return new ArrayBuffer(0)
 }
 
-function write(db, batch, ops, ctx, onwrite) {
+// rocksdb-native 3.20 added `sync`: the callback comes only once the batch is
+// flushed to disk. Older versions call this without it.
+function write(db, batch, ops, sync, ctx, onwrite) {
+  if (typeof sync !== 'boolean') return write(db, batch, ops, false, sync, ctx)
   let error = null
 
   try {
@@ -271,7 +274,9 @@ function write(db, batch, ops, ctx, onwrite) {
       }
     }
 
-    engine.write(converted).then(
+    const written = engine.write(converted)
+    const done = sync ? written.then(() => engine.flushNow()) : written
+    done.then(
       () => later(() => onwrite.call(ctx, null)),
       (err) => later(() => onwrite.call(ctx, err))
     )

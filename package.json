@@ -23,7 +23,7 @@
     "demo": "budo demo/worker.js:worker.bundle.js --dir demo -- -g ./scripts/browserify-aliases.js --noparse=node_modules/libsodium-sumo/dist/modules-sumo/libsodium-sumo.js"
   },
   "peerDependencies": {
-    "rocksdb-native": "3.19.x"
+    "rocksdb-native": "3.19.x || 3.21.x"
   },
   "devDependencies": {
     "b4a": "^1.6.7",
