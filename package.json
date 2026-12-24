@@ -8,7 +8,8 @@
     "index.js",
     "lib/",
     "browser/",
-    "opfs-node/"
+    "opfs-node/",
+    "scripts/browserify-aliases.js"
   ],
   "scripts": {
     "fetch-upstream": "node scripts/fetch-upstream.js",
@@ -24,6 +25,9 @@
   },
   "peerDependencies": {
     "rocksdb-native": "3.19.x || 3.21.x"
+  },
+  "dependencies": {
+    "path-browserify": "^1.0.1"
   },
   "devDependencies": {
     "b4a": "^1.6.7",
@@ -41,7 +45,6 @@
     "hypercore-crypto": "^3.4.2",
     "hypercore-storage": "3.4.0",
     "hyperswarm": "^4.17.2",
-    "path-browserify": "^1.0.1",
     "process": "^0.11.10",
     "rache": "^1.0.0",
     "range-parser": "^1.3.0",
