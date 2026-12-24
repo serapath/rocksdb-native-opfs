@@ -22,7 +22,8 @@ function entriesInMemory(engine) {
 }
 
 async function scan(engine, bounds = {}) {
-  const all = { gt: NONE, gte: NONE, lt: NONE, lte: NONE, reverse: false, keysOnly: true, ...bounds }
+  const none = { gt: NONE, gte: NONE, lt: NONE, lte: NONE }
+  const all = { ...none, reverse: false, keysOnly: true, ...bounds }
   const iterator = engine.iterator(0, all)
   const { keys } = await iterator.read(100000)
   iterator.close()
@@ -75,7 +76,8 @@ test('iterators start and end inside blocks, in both directions', async (t) => {
   await engine.compact()
   await engine.write([{ type: log.OP_DELETE_RANGE, cf: 0, start: key(200), end: key(400) }])
   const range = (from, to) => Array.from({ length: to - from }, (_, i) => from + i)
-  t.alike(await scan(engine, { gte: key(190), lt: key(410) }), [...range(190, 200), ...range(400, 410)])
+  const around = [...range(190, 200), ...range(400, 410)]
+  t.alike(await scan(engine, { gte: key(190), lt: key(410) }), around)
   t.alike(await scan(engine, { gt: key(190), lte: key(195) }), range(191, 196))
   t.alike(
     await scan(engine, { gte: key(195), lt: key(403), reverse: true }),
@@ -101,6 +103,26 @@ test('many single keys in memory start a compaction', async (t) => {
   await engine.close()
 })
 
+test('deletes that split many blocks start a compaction', async (t) => {
+  const before = config.autoCompactMaxLooseKeys
+  config.autoCompactMaxLooseKeys = 300
+  t.teardown(() => { config.autoCompactMaxLooseKeys = before })
+  const engine = await Engine.open(storePath(), {}, [])
+  await engine.write(puts(1000))
+  await engine.compact()
+  const { compactions } = engine.counters
+  const odd = Array.from({ length: 500 }, (_, i) => 2 * i + 1)
+  await engine.write(odd.map((i) => ({ type: log.OP_DELETE, cf: 0, key: key(i) })))
+  t.ok(entriesInMemory(engine) >= 499, 'control, every key that is left is an entry of its own')
+  for (let i = 0; i < 100 && engine.counters.compactions === compactions; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  t.is(entriesInMemory(engine), Math.ceil(500 / config.keysPerBlock))
+  t.is(text(await engine.get(0, key(500))), 'v500')
+  t.is(await engine.get(0, key(501)), null)
+  await engine.close()
+})
+
 test('a base written before there were blocks still opens', async (t) => {
   const p = storePath()
   await (await Engine.open(p, {}, [])).close()
@@ -111,7 +133,8 @@ test('a base written before there were blocks still opens', async (t) => {
   t.is(entriesInMemory(engine), 300)
   t.is(text(await engine.get(0, key(123))), 'v123')
   await engine.compact()
-  t.is(entriesInMemory(engine), Math.ceil(300 / config.keysPerBlock), 'the next compaction makes blocks')
+  const full = Math.ceil(300 / config.keysPerBlock)
+  t.is(entriesInMemory(engine), full, 'the next compaction makes blocks')
   await engine.close()
 })
 

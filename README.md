@@ -95,7 +95,7 @@ Open the printed `http://localhost` address (OPFS needs a secure context, which 
 
 ## Known limits
 
-- **Memory still grows, slowly.** One entry per block of 128 keys. 300,000 keys take about 2.4 MB after opening (109 MB when every key was in memory), and about 10 MB more once the block cache is full. One very large write batch is still in memory as a whole until the next compaction.
+- **Memory still grows, slowly.** One entry per block of 128 keys. Keys written since the last compaction, and blocks a write or delete split, have entries of their own till there are 100,000 of those, then a compaction starts. 300,000 keys take about 2.4 MB after opening (109 MB when every key was in memory), and about 10 MB more once the block cache is full. One very large write batch is still in memory as a whole until the next compaction.
 - **No way back to an older version.** A store compacted by this version has a record type older versions don't know. They would treat it as damaged.
 - **Opening replays the log.** Startup time grows with the log size since the last compaction.
 - **Compaction rewrites the whole store.** File I/O yields asynchronously, but compaction writes the base in one serialized mutation and can still consume substantial CPU. The range arguments of `compactRange` are ignored.
